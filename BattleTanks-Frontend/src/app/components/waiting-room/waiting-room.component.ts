@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import {ReactiveFormsModule, FormControl, Validators, FormsModule} from '@angular/forms';
 import { Router } from '@angular/router';
 import { GameService } from '../../services/game.service';
+import { GameStore } from '../../stores/game.store';
 
 @Component({
   selector: 'app-waiting-room',
@@ -13,6 +14,7 @@ import { GameService } from '../../services/game.service';
 })
 export class WaitingRoomComponent {
   gameService = inject(GameService);
+  gameStore = inject(GameStore);
   router = inject(Router);
 
   playerNameControl = new FormControl('', [Validators.required, Validators.minLength(3)]);

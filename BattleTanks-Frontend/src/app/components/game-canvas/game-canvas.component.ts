@@ -1,5 +1,6 @@
 import { Component, ViewChild, ElementRef, AfterViewInit, signal, effect, HostListener, inject } from '@angular/core';
 import { GameService } from '../../services/game.service';
+import { GameStore } from '../../stores/game.store';
 
 @Component({
   selector: 'app-game-canvas',
@@ -19,6 +20,7 @@ export class GameCanvasComponent implements AfterViewInit {
 
   private ctx?: CanvasRenderingContext2D;
   private gameService = inject(GameService);
+  private gameStore = inject(GameStore);
 
   myPosition = signal({ x: 400, y: 300 });
 
@@ -35,7 +37,7 @@ export class GameCanvasComponent implements AfterViewInit {
 
   constructor() {
     effect(() => {
-      const players = this.gameService.players();
+      const players = this.gameStore.players();
       this.drawCanvas();
     });
   }
@@ -114,7 +116,7 @@ export class GameCanvasComponent implements AfterViewInit {
 
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-    const players = this.gameService.players();
+    const players = this.gameStore.players();
     const myPos = this.myPosition();
     const myId = this.gameService.getCurrentPlayerId();
 
@@ -122,7 +124,7 @@ export class GameCanvasComponent implements AfterViewInit {
       const x = player.x ?? myPos.x;
       const y = player.y ?? myPos.y;
 
-      const isMe = myId && player.playerId === myId;
+      const isMe = myId && player.id === myId;
 
       ctx.fillStyle = isMe ? '#4CAF50' : '#f44336';
 
@@ -131,7 +133,7 @@ export class GameCanvasComponent implements AfterViewInit {
       ctx.fillStyle = '#000';
       ctx.font = '12px Arial';
       ctx.textAlign = 'center';
-      ctx.fillText(player.playerName, x, y - 30);
+      ctx.fillText(player.name, x, y - 30);
     });
 
     if (players.length === 0) {

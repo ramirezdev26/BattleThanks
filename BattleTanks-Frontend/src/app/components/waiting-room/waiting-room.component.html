@@ -29,12 +29,12 @@
   <!-- Players List Section -->
   @if (gameService.connectionStatus() === 'connected') {
     <section class="players-section">
-      <h3>Jugadores Conectados ({{ gameService.players().length }})</h3>
+      <h3>Jugadores Conectados ({{ gameStore.playerCount() }})</h3>
       <ul class="players-list">
-        @for (player of gameService.players(); track player.playerId) {
+        @for (player of gameStore.activePlayers(); track player.id) {
           <li class="player-item">
             <span class="player-icon">🎮</span>
-            <span class="player-name">{{ player.playerName }}</span>
+            <span class="player-name">{{ player.name }}</span>
           </li>
         } @empty {
           <li class="empty-message">No hay jugadores conectados</li>

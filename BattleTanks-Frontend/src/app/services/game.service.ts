@@ -1,6 +1,7 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, signal, inject } from '@angular/core';
 import { webSocket, WebSocketSubject } from 'rxjs/webSocket';
 import { Subscription } from 'rxjs';
+import { GameStore } from '../stores/game.store';
 
 export interface Player {
   playerId: string;
@@ -19,8 +20,9 @@ export interface ChatMessage {
   providedIn: 'root'
 })
 export class GameService {
+  private gameStore = inject(GameStore);
+
   connectionStatus = signal<'connected' | 'disconnected'>('disconnected');
-  players = signal<Player[]>([]);
   messages = signal<ChatMessage[]>([]);
 
   private ws$?: WebSocketSubject<any>;
@@ -55,7 +57,10 @@ export class GameService {
         next: () => {
           console.log('❌ WebSocket desconectado');
           this.connectionStatus.set('disconnected');
-          this.players.set([]);
+
+          const players = this.gameStore.players();
+          players.forEach(p => this.gameStore.removePlayer(p.id));
+
           this.ws$ = undefined;
           this.subscription = undefined;
         }
@@ -85,15 +90,26 @@ export class GameService {
     switch (msg.type) {
       case 'player-joined':
         this.currentPlayerId = msg.playerId;
-        this.players.set(msg.players || []);
+
+        const currentPlayers = this.gameStore.players();
+        currentPlayers.forEach(p => this.gameStore.removePlayer(p.id));
+
+        if (msg.players && Array.isArray(msg.players)) {
+          msg.players.forEach((player: any) => {
+            this.gameStore.addPlayer({
+              id: player.playerId,
+              name: player.playerName,
+              x: player.x || 400,
+              y: player.y || 300,
+              health: 100,
+              isActive: true
+            });
+          });
+        }
         break;
 
       case 'player-moved':
-        this.players.update(players =>
-          players.map(p =>
-            p.playerId === msg.playerId ? { ...p, x: msg.x, y: msg.y } : p
-          )
-        );
+        this.gameStore.updatePlayerPosition(msg.playerId, msg.x, msg.y);
         break;
 
       case 'chat-message':
@@ -108,9 +124,7 @@ export class GameService {
         break;
 
       case 'player-left':
-        this.players.update(players =>
-          players.filter(p => p.playerId !== msg.playerId)
-        );
+        this.gameStore.removePlayer(msg.playerId);
         break;
     }
   }
