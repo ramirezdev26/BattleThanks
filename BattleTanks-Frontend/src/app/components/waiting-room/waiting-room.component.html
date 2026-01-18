@@ -1,0 +1,77 @@
+<div class="waiting-room">
+  <!-- Join Section -->
+  @if (gameService.connectionStatus() === 'disconnected') {
+    <section class="join-section">
+      <h2>Battle Tanks - Sala de Espera</h2>
+      <form (ngSubmit)="onJoin()">
+        <div class="form-group">
+          <label for="playerName">Nombre del Jugador:</label>
+          <input
+            type="text"
+            id="playerName"
+            [formControl]="playerNameControl"
+            placeholder="Ingresa tu nombre"
+          />
+          @if (playerNameControl.invalid && playerNameControl.touched) {
+            <span class="error">Nombre debe tener al menos 3 caracteres</span>
+          }
+        </div>
+        <button
+          type="submit"
+          [disabled]="playerNameControl.invalid"
+        >
+          Unirse al Juego
+        </button>
+      </form>
+    </section>
+  }
+
+  <!-- Players List Section -->
+  @if (gameService.connectionStatus() === 'connected') {
+    <section class="players-section">
+      <h3>Jugadores Conectados ({{ gameStore.playerCount() }})</h3>
+      <ul class="players-list">
+        @for (player of gameStore.activePlayers(); track player.id) {
+          <li class="player-item">
+            <span class="player-icon">🎮</span>
+            <span class="player-name">{{ player.name }}</span>
+          </li>
+        } @empty {
+          <li class="empty-message">No hay jugadores conectados</li>
+        }
+      </ul>
+      <div class="actions">
+        <button class="btn-primary" (click)="onStartGame()">Iniciar Juego</button>
+        <button class="btn-secondary" (click)="onDisconnect()">Desconectar</button>
+      </div>
+    </section>
+
+    <!-- Chat Section -->
+    <section class="chat-section">
+      <h3>Chat</h3>
+      <div class="messages-container">
+        @for (message of gameService.messages(); track $index) {
+          <div class="message">
+            <span class="message-author">{{ message.playerName }}:</span>
+            <span class="message-text">{{ message.message }}</span>
+          </div>
+        } @empty {
+          <div class="empty-message">No hay mensajes aún</div>
+        }
+      </div>
+      <form class="chat-form" (ngSubmit)="onSendMessage()">
+        <input
+          type="text"
+          [formControl]="chatMessageControl"
+          placeholder="Escribe un mensaje..."
+        />
+        <button
+          type="submit"
+          [disabled]="chatMessageControl.invalid"
+        >
+          Enviar
+        </button>
+      </form>
+    </section>
+  }
+</div>
