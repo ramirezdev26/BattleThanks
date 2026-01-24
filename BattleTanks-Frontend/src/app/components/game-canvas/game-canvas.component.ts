@@ -1,16 +1,30 @@
 import { Component, ViewChild, ElementRef, AfterViewInit, signal, effect, HostListener, inject } from '@angular/core';
 import { GameService } from '../../services/game.service';
 import { GameStore } from '../../stores/game.store';
+import { PlayerStore } from '../../stores/player.store';
+import { PlayerPanelComponent } from '../player-panel/player-panel.component';
 
 @Component({
   selector: 'app-game-canvas',
   standalone: true,
-  template: `<canvas #gameCanvas width="800" height="600"></canvas>`,
+  imports: [PlayerPanelComponent],
+  template: `
+    <div class="game-container">
+      <app-player-panel></app-player-panel>
+      <canvas #gameCanvas width="800" height="600"></canvas>
+    </div>
+  `,
   styles: [`
+    .game-container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 20px auto;
+      max-width: 800px;
+    }
     canvas {
       border: 2px solid #333;
       display: block;
-      margin: 20px auto;
       background: #f0f0f0;
     }
   `]
@@ -21,6 +35,7 @@ export class GameCanvasComponent implements AfterViewInit {
   private ctx?: CanvasRenderingContext2D;
   private gameService = inject(GameService);
   private gameStore = inject(GameStore);
+  private playerStore = inject(PlayerStore);
 
   myPosition = signal({ x: 400, y: 300 });
 
@@ -32,7 +47,8 @@ export class GameCanvasComponent implements AfterViewInit {
     ArrowUp: false,
     ArrowLeft: false,
     ArrowDown: false,
-    ArrowRight: false
+    ArrowRight: false,
+    p: false
   };
 
   constructor() {
@@ -55,6 +71,11 @@ export class GameCanvasComponent implements AfterViewInit {
     if (key in this.keys) {
       this.keys[key as keyof typeof this.keys] = true;
       event.preventDefault();
+
+      // Simulate score increase on 'p' key
+      if (key === 'p') {
+        this.playerStore.aumentarPuntuacion(10);
+      }
     }
   }
 
