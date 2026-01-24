@@ -2,7 +2,10 @@ import { Component, ViewChild, ElementRef, AfterViewInit, signal, effect, HostLi
 import { GameService } from '../../services/game.service';
 import { GameStore } from '../../stores/game.store';
 import { PlayerStore } from '../../stores/player.store';
+import { MapStore } from '../../stores/map.store';
+import { MapRendererService } from '../../services/map-renderer.service';
 import { PlayerPanelComponent } from '../player-panel/player-panel.component';
+import level1Data from '../../../assets/maps/level1.json';
 
 @Component({
   selector: 'app-game-canvas',
@@ -36,6 +39,8 @@ export class GameCanvasComponent implements AfterViewInit {
   private gameService = inject(GameService);
   private gameStore = inject(GameStore);
   private playerStore = inject(PlayerStore);
+  private mapStore = inject(MapStore);
+  private mapRenderer = inject(MapRendererService);
 
   myPosition = signal({ x: 400, y: 300 });
 
@@ -48,7 +53,8 @@ export class GameCanvasComponent implements AfterViewInit {
     ArrowLeft: false,
     ArrowDown: false,
     ArrowRight: false,
-    p: false
+    p: false,
+    x: false
   };
 
   constructor() {
@@ -61,6 +67,10 @@ export class GameCanvasComponent implements AfterViewInit {
   ngAfterViewInit(): void {
     const canvas = this.canvasRef.nativeElement;
     this.ctx = canvas.getContext('2d')!;
+
+    // Load map from imported JSON
+    this.mapStore.cargarMapa(level1Data.map);
+
     this.drawCanvas();
     this.startGameLoop();
   }
@@ -75,6 +85,15 @@ export class GameCanvasComponent implements AfterViewInit {
       // Simulate score increase on 'p' key
       if (key === 'p') {
         this.playerStore.aumentarPuntuacion(10);
+      }
+
+      // Destroy block on 'x' key
+      if (key === 'x') {
+        const pos = this.myPosition();
+        const tileX = Math.floor(pos.x / 32);
+        const tileY = Math.floor(pos.y / 32);
+        this.mapStore.destruirBloque(tileX, tileY);
+        this.drawCanvas();
       }
     }
   }
@@ -136,6 +155,12 @@ export class GameCanvasComponent implements AfterViewInit {
     const canvas = this.canvasRef.nativeElement;
 
     ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // Draw map first
+    const mapa = this.mapStore.mapa();
+    if (mapa.length > 0) {
+      this.mapRenderer.drawMap(ctx, mapa);
+    }
 
     const players = this.gameStore.players();
     const myPos = this.myPosition();
