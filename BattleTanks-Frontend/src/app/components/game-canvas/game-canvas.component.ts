@@ -3,8 +3,10 @@ import { GameService } from '../../services/game.service';
 import { GameStore } from '../../stores/game.store';
 import { PlayerStore } from '../../stores/player.store';
 import { MapStore } from '../../stores/map.store';
+import { TankStore } from '../../stores/tank.store';
 import { MapRendererService } from '../../services/map-renderer.service';
 import { PlayerPanelComponent } from '../player-panel/player-panel.component';
+import { Bullet } from '../../models/bullet.model';
 import level1Data from '../../../assets/maps/level1.json';
 
 @Component({
@@ -40,9 +42,11 @@ export class GameCanvasComponent implements AfterViewInit {
   private gameStore = inject(GameStore);
   private playerStore = inject(PlayerStore);
   private mapStore = inject(MapStore);
+  private tankStore = inject(TankStore);
   private mapRenderer = inject(MapRendererService);
 
   myPosition = signal({ x: 400, y: 300 });
+  bullets = signal<Bullet[]>([]);
 
   private keys = {
     w: false,
@@ -54,7 +58,8 @@ export class GameCanvasComponent implements AfterViewInit {
     ArrowDown: false,
     ArrowRight: false,
     p: false,
-    x: false
+    x: false,
+    ' ': false
   };
 
   constructor() {
@@ -68,7 +73,6 @@ export class GameCanvasComponent implements AfterViewInit {
     const canvas = this.canvasRef.nativeElement;
     this.ctx = canvas.getContext('2d')!;
 
-    // Load map from imported JSON
     this.mapStore.cargarMapa(level1Data.map);
 
     this.drawCanvas();
@@ -82,18 +86,28 @@ export class GameCanvasComponent implements AfterViewInit {
       this.keys[key as keyof typeof this.keys] = true;
       event.preventDefault();
 
-      // Simulate score increase on 'p' key
       if (key === 'p') {
         this.playerStore.aumentarPuntuacion(10);
       }
 
-      // Destroy block on 'x' key
       if (key === 'x') {
-        const pos = this.myPosition();
+        const pos = this.tankStore.posicion();
         const tileX = Math.floor(pos.x / 32);
         const tileY = Math.floor(pos.y / 32);
         this.mapStore.destruirBloque(tileX, tileY);
         this.drawCanvas();
+      }
+
+      if (key === ' ') {
+        const pos = this.tankStore.posicion();
+        const dir = this.tankStore.direccion();
+        const newBullet: Bullet = {
+          x: pos.x,
+          y: pos.y,
+          direccion: dir,
+          activa: true
+        };
+        this.bullets.update(bullets => [...bullets, newBullet]);
       }
     }
   }
@@ -116,36 +130,87 @@ export class GameCanvasComponent implements AfterViewInit {
   }
 
   private updatePosition(): void {
-    const pos = this.myPosition();
-    let newX = pos.x;
-    let newY = pos.y;
+    const speed = 5;
     let moved = false;
+    let newDirection: 'arriba' | 'abajo' | 'izquierda' | 'derecha' | null = null;
 
     if (this.keys.w || this.keys.ArrowUp) {
-      newY -= 5;
+      this.tankStore.mover(0, -speed);
+      newDirection = 'arriba';
       moved = true;
     }
     if (this.keys.s || this.keys.ArrowDown) {
-      newY += 5;
+      this.tankStore.mover(0, speed);
+      newDirection = 'abajo';
       moved = true;
     }
     if (this.keys.a || this.keys.ArrowLeft) {
-      newX -= 5;
+      this.tankStore.mover(-speed, 0);
+      newDirection = 'izquierda';
       moved = true;
     }
     if (this.keys.d || this.keys.ArrowRight) {
-      newX += 5;
+      this.tankStore.mover(speed, 0);
+      newDirection = 'derecha';
       moved = true;
     }
 
-    newX = Math.max(20, Math.min(780, newX));
-    newY = Math.max(20, Math.min(580, newY));
+    if (newDirection) {
+      this.tankStore.rotar(newDirection);
+    }
 
     if (moved) {
-      this.myPosition.set({ x: newX, y: newY });
-      this.gameService.sendMove(newX, newY);
+      const pos = this.tankStore.posicion();
+      this.myPosition.set({ x: pos.x, y: pos.y });
+      this.gameService.sendMove(pos.x, pos.y);
       this.drawCanvas();
     }
+
+    this.updateBullets();
+  }
+
+  private updateBullets(): void {
+    const bulletSpeed = 8;
+    const updatedBullets = this.bullets().map(bullet => {
+      if (!bullet.activa) return bullet;
+
+      let newX = bullet.x;
+      let newY = bullet.y;
+
+      switch (bullet.direccion) {
+        case 'arriba':
+          newY -= bulletSpeed;
+          break;
+        case 'abajo':
+          newY += bulletSpeed;
+          break;
+        case 'izquierda':
+          newX -= bulletSpeed;
+          break;
+        case 'derecha':
+          newX += bulletSpeed;
+          break;
+      }
+
+      const tileX = Math.floor(newX / 32);
+      const tileY = Math.floor(newY / 32);
+      const tipoBloque = this.mapStore.obtenerTipoBloque(tileX, tileY);
+
+      if (tipoBloque === 2) {
+        this.mapStore.destruirBloque(tileX, tileY);
+        return { ...bullet, activa: false };
+      } else if (tipoBloque === 1) {
+        return { ...bullet, activa: false };
+      }
+
+      if (newX < 0 || newX > 800 || newY < 0 || newY > 600) {
+        return { ...bullet, activa: false };
+      }
+
+      return { ...bullet, x: newX, y: newY };
+    }).filter(bullet => bullet.activa);
+
+    this.bullets.set(updatedBullets);
   }
 
   private drawCanvas(): void {
@@ -163,17 +228,19 @@ export class GameCanvasComponent implements AfterViewInit {
     }
 
     const players = this.gameStore.players();
-    const myPos = this.myPosition();
+    const tankPos = this.tankStore.posicion();
+    const tankDir = this.tankStore.direccion();
     const myId = this.gameService.getCurrentPlayerId();
 
+    this.drawTank(ctx, tankPos.x, tankPos.y, tankDir, true);
+
     players.forEach(player => {
-      const x = player.x ?? myPos.x;
-      const y = player.y ?? myPos.y;
+      if (myId && player.id === myId) return;
 
-      const isMe = myId && player.id === myId;
+      const x = player.x ?? tankPos.x;
+      const y = player.y ?? tankPos.y;
 
-      ctx.fillStyle = isMe ? '#4CAF50' : '#f44336';
-
+      ctx.fillStyle = '#f44336';
       ctx.fillRect(x - 20, y - 20, 40, 40);
 
       ctx.fillStyle = '#000';
@@ -182,13 +249,41 @@ export class GameCanvasComponent implements AfterViewInit {
       ctx.fillText(player.name, x, y - 30);
     });
 
-    if (players.length === 0) {
-      ctx.fillStyle = '#4CAF50';
-      ctx.fillRect(myPos.x - 20, myPos.y - 20, 40, 40);
+    this.bullets().forEach(bullet => {
+      if (bullet.activa) {
+        ctx.fillStyle = '#FFEB3B'; // Yellow
+        ctx.beginPath();
+        ctx.arc(bullet.x, bullet.y, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    });
+  }
+
+  private drawTank(ctx: CanvasRenderingContext2D, x: number, y: number, direccion: string, isMe: boolean): void {
+    ctx.fillStyle = isMe ? '#4CAF50' : '#f44336';
+    ctx.fillRect(x - 20, y - 20, 40, 40);
+
+    ctx.fillStyle = '#333';
+    switch (direccion) {
+      case 'arriba':
+        ctx.fillRect(x - 4, y - 30, 8, 15);
+        break;
+      case 'abajo':
+        ctx.fillRect(x - 4, y + 15, 8, 15);
+        break;
+      case 'izquierda':
+        ctx.fillRect(x - 30, y - 4, 15, 8);
+        break;
+      case 'derecha':
+        ctx.fillRect(x + 15, y - 4, 15, 8);
+        break;
+    }
+
+    if (isMe) {
       ctx.fillStyle = '#000';
       ctx.font = '12px Arial';
       ctx.textAlign = 'center';
-      ctx.fillText('You', myPos.x, myPos.y - 30);
+      ctx.fillText('You', x, y - 35);
     }
   }
 }
