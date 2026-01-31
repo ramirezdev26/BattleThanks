@@ -1,9 +1,12 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, signal, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import {ReactiveFormsModule, FormControl, Validators, FormsModule} from '@angular/forms';
+import { ReactiveFormsModule, FormControl, FormGroup, Validators, FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { GameService } from '../../services/game.service';
 import { GameStore } from '../../stores/game.store';
+import { AuthService } from '../../services/auth.service';
+import { RoomService } from '../../services/room.service';
+import { Room } from '../../models/room.model';
 
 @Component({
   selector: 'app-waiting-room',
@@ -12,20 +15,204 @@ import { GameStore } from '../../stores/game.store';
   templateUrl: './waiting-room.component.html',
   styleUrl: './waiting-room.component.scss'
 })
-export class WaitingRoomComponent {
+export class WaitingRoomComponent implements OnInit {
   gameService = inject(GameService);
-  gameStore = inject(GameStore);
+  authService = inject(AuthService);
+  roomService = inject(RoomService);
   router = inject(Router);
 
-  playerNameControl = new FormControl('', [Validators.required, Validators.minLength(3)]);
+  // GameStore se inyecta de manera especial
+  readonly gameStore = inject(GameStore);
+
+  // Estado
+  authMode: 'login' | 'register' = 'login';
+  showCreateRoomForm = false;
+  loading = signal(false);
+  errorMessage = signal<string | null>(null);
+  successMessage = signal<string | null>(null);
+  rooms = signal<Room[]>([]);
+  selectedRoom = signal<Room | null>(null);
+
+  // Formularios
+  loginForm = new FormGroup({
+    username: new FormControl('', [Validators.required, Validators.minLength(3)]),
+    password: new FormControl('', [Validators.required, Validators.minLength(6)])
+  });
+
+  registerForm = new FormGroup({
+    username: new FormControl('', [Validators.required, Validators.minLength(3)]),
+    email: new FormControl('', [Validators.required, Validators.email]),
+    password: new FormControl('', [Validators.required, Validators.minLength(6)])
+  });
+
+  createRoomForm = new FormGroup({
+    name: new FormControl('', [Validators.required, Validators.minLength(3)]),
+    mapName: new FormControl(''),
+    maxPlayers: new FormControl(4, [Validators.required])
+  });
+
   chatMessageControl = new FormControl('', Validators.required);
 
-  onJoin(): void {
-    if (this.playerNameControl.valid && this.playerNameControl.value) {
-      this.gameService.connect(this.playerNameControl.value);
+  ngOnInit(): void {
+    // Si ya está autenticado, cargar salas
+    if (this.authService.isAuthenticated()) {
+      this.loadRooms();
     }
   }
 
+  /**
+   * Login de usuario
+   */
+  onLogin(): void {
+    if (this.loginForm.invalid) return;
+
+    this.loading.set(true);
+    this.errorMessage.set(null);
+
+    const { username, password } = this.loginForm.value;
+
+    this.authService.login({ username: username!, password: password! }).subscribe({
+      next: () => {
+        this.loading.set(false);
+        this.loadRooms();
+      },
+      error: (error) => {
+        this.loading.set(false);
+        this.errorMessage.set(error.message);
+      }
+    });
+  }
+
+  /**
+   * Registro de usuario
+   */
+  onRegister(): void {
+    if (this.registerForm.invalid) return;
+
+    this.loading.set(true);
+    this.errorMessage.set(null);
+    this.successMessage.set(null);
+
+    const { username, email, password } = this.registerForm.value;
+
+    this.authService.register({
+      username: username!,
+      email: email!,
+      password: password!
+    }).subscribe({
+      next: () => {
+        this.loading.set(false);
+        this.successMessage.set('Registration successful! Please login.');
+        this.registerForm.reset();
+        this.authMode = 'login';
+
+        // Limpiar mensaje después de 3 segundos
+        setTimeout(() => this.successMessage.set(null), 3000);
+      },
+      error: (error) => {
+        this.loading.set(false);
+        this.errorMessage.set(error.message);
+      }
+    });
+  }
+
+  /**
+   * Logout
+   */
+  onLogout(): void {
+    this.authService.logout();
+    this.rooms.set([]);
+    this.selectedRoom.set(null);
+    this.gameService.disconnect();
+  }
+
+  /**
+   * Cargar lista de salas
+   */
+  loadRooms(): void {
+    this.loading.set(true);
+    this.errorMessage.set(null);
+
+    this.roomService.getRooms().subscribe({
+      next: (rooms) => {
+        this.rooms.set(rooms);
+        this.loading.set(false);
+      },
+      error: (error) => {
+        this.loading.set(false);
+        this.errorMessage.set(error.message);
+      }
+    });
+  }
+
+  /**
+   * Crear nueva sala
+   */
+  onCreateRoom(): void {
+    if (this.createRoomForm.invalid) return;
+
+    this.loading.set(true);
+    this.errorMessage.set(null);
+
+    const { name, mapName, maxPlayers } = this.createRoomForm.value;
+
+    this.roomService.createRoom({
+      name: name!,
+      mapName: mapName || undefined,
+      maxPlayers: maxPlayers!
+    }).subscribe({
+      next: (room) => {
+        this.loading.set(false);
+        this.selectedRoom.set(room);
+        this.showCreateRoomForm = false;
+        this.createRoomForm.reset({ maxPlayers: 4 });
+
+        // Conectar al WebSocket con el nombre del usuario
+        const username = this.authService.currentUser()?.username || 'Player';
+        this.gameService.connect(username);
+      },
+      error: (error) => {
+        this.loading.set(false);
+        this.errorMessage.set(error.message);
+      }
+    });
+  }
+
+  /**
+   * Unirse a una sala existente
+   */
+  onJoinRoom(roomId: number): void {
+    this.loading.set(true);
+    this.errorMessage.set(null);
+
+    this.roomService.joinRoom(roomId).subscribe({
+      next: (room) => {
+        this.loading.set(false);
+        this.selectedRoom.set(room);
+
+        // Conectar al WebSocket con el nombre del usuario
+        const username = this.authService.currentUser()?.username || 'Player';
+        this.gameService.connect(username);
+      },
+      error: (error) => {
+        this.loading.set(false);
+        this.errorMessage.set(error.message);
+      }
+    });
+  }
+
+  /**
+   * Salir de la sala
+   */
+  onLeaveRoom(): void {
+    this.gameService.disconnect();
+    this.selectedRoom.set(null);
+    this.loadRooms();
+  }
+
+  /**
+   * Enviar mensaje de chat
+   */
   onSendMessage(): void {
     if (this.chatMessageControl.valid && this.chatMessageControl.value) {
       this.gameService.sendChatMessage(this.chatMessageControl.value);
@@ -33,11 +220,10 @@ export class WaitingRoomComponent {
     }
   }
 
+  /**
+   * Iniciar juego
+   */
   onStartGame(): void {
     this.router.navigate(['/game']);
-  }
-
-  onDisconnect(): void {
-    this.gameService.disconnect();
   }
 }

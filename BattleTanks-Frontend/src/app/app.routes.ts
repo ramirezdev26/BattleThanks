@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import { authGuard } from './guards/auth.guard';
 
 export const routes: Routes = [
   {
@@ -12,6 +13,7 @@ export const routes: Routes = [
   },
   {
     path: 'game',
-    loadComponent: () => import('./components/game-canvas/game-canvas.component').then(m => m.GameCanvasComponent)
+    loadComponent: () => import('./components/game-canvas/game-canvas.component').then(m => m.GameCanvasComponent),
+    canActivate: [authGuard]
   }
 ];

@@ -1,35 +1,207 @@
 <div class="waiting-room">
-  <!-- Join Section -->
-  @if (gameService.connectionStatus() === 'disconnected') {
-    <section class="join-section">
-      <h2>Battle Tanks - Sala de Espera</h2>
-      <form (ngSubmit)="onJoin()">
-        <div class="form-group">
-          <label for="playerName">Nombre del Jugador:</label>
-          <input
-            type="text"
-            id="playerName"
-            [formControl]="playerNameControl"
-            placeholder="Ingresa tu nombre"
-          />
-          @if (playerNameControl.invalid && playerNameControl.touched) {
-            <span class="error">Nombre debe tener al menos 3 caracteres</span>
-          }
-        </div>
+  <!-- Auth Section - Login/Register -->
+  @if (!authService.isAuthenticated()) {
+    <section class="auth-section">
+      <h2>Battle Tanks - Multiplayer</h2>
+
+      <div class="auth-tabs">
         <button
-          type="submit"
-          [disabled]="playerNameControl.invalid"
+          [class.active]="authMode === 'login'"
+          (click)="authMode = 'login'"
         >
-          Unirse al Juego
+          Login
         </button>
-      </form>
+        <button
+          [class.active]="authMode === 'register'"
+          (click)="authMode = 'register'"
+        >
+          Register
+        </button>
+      </div>
+
+      <!-- Login Form -->
+      @if (authMode === 'login') {
+        <form [formGroup]="loginForm" (ngSubmit)="onLogin()">
+          <div class="form-group">
+            <label for="loginUsername">Username:</label>
+            <input
+              type="text"
+              id="loginUsername"
+              formControlName="username"
+              placeholder="Enter your username"
+            />
+          </div>
+          <div class="form-group">
+            <label for="loginPassword">Password:</label>
+            <input
+              type="password"
+              id="loginPassword"
+              formControlName="password"
+              placeholder="Enter your password"
+            />
+          </div>
+          @if (errorMessage()) {
+            <div class="error-message">{{ errorMessage() }}</div>
+          }
+          <button
+            type="submit"
+            [disabled]="loginForm.invalid || loading()"
+          >
+            {{ loading() ? 'Loading...' : 'Login' }}
+          </button>
+        </form>
+      }
+
+      <!-- Register Form -->
+      @if (authMode === 'register') {
+        <form [formGroup]="registerForm" (ngSubmit)="onRegister()">
+          <div class="form-group">
+            <label for="regUsername">Username:</label>
+            <input
+              type="text"
+              id="regUsername"
+              formControlName="username"
+              placeholder="Choose a username"
+            />
+          </div>
+          <div class="form-group">
+            <label for="regEmail">Email:</label>
+            <input
+              type="email"
+              id="regEmail"
+              formControlName="email"
+              placeholder="Enter your email"
+            />
+          </div>
+          <div class="form-group">
+            <label for="regPassword">Password:</label>
+            <input
+              type="password"
+              id="regPassword"
+              formControlName="password"
+              placeholder="Choose a password"
+            />
+          </div>
+          @if (errorMessage()) {
+            <div class="error-message">{{ errorMessage() }}</div>
+          }
+          @if (successMessage()) {
+            <div class="success-message">{{ successMessage() }}</div>
+          }
+          <button
+            type="submit"
+            [disabled]="registerForm.invalid || loading()"
+          >
+            {{ loading() ? 'Loading...' : 'Register' }}
+          </button>
+        </form>
+      }
     </section>
   }
 
-  <!-- Players List Section -->
-  @if (gameService.connectionStatus() === 'connected') {
+  <!-- Rooms List Section -->
+  @if (authService.isAuthenticated() && !selectedRoom()) {
+    <section class="rooms-section">
+      <div class="rooms-header">
+        <h2>Available Rooms</h2>
+        <button class="btn-create" (click)="showCreateRoomForm = !showCreateRoomForm">
+          {{ showCreateRoomForm ? 'Cancel' : 'Create Room' }}
+        </button>
+      </div>
+
+      <div class="user-info">
+        <span>Welcome, {{ authService.currentUser()?.username }}!</span>
+        <button class="btn-logout" (click)="onLogout()">Logout</button>
+      </div>
+
+      <!-- Create Room Form -->
+      @if (showCreateRoomForm) {
+        <form [formGroup]="createRoomForm" (ngSubmit)="onCreateRoom()" class="create-room-form">
+          <h3>Create New Room</h3>
+          <div class="form-group">
+            <label for="roomName">Room Name:</label>
+            <input
+              type="text"
+              id="roomName"
+              formControlName="name"
+              placeholder="Enter room name"
+            />
+          </div>
+          <div class="form-group">
+            <label for="mapName">Map Name:</label>
+            <input
+              type="text"
+              id="mapName"
+              formControlName="mapName"
+              placeholder="Enter map name (optional)"
+            />
+          </div>
+          <div class="form-group">
+            <label for="maxPlayers">Max Players:</label>
+            <select id="maxPlayers" formControlName="maxPlayers">
+              <option [value]="2">2 Players</option>
+              <option [value]="3">3 Players</option>
+              <option [value]="4">4 Players</option>
+            </select>
+          </div>
+          @if (errorMessage()) {
+            <div class="error-message">{{ errorMessage() }}</div>
+          }
+          <button
+            type="submit"
+            [disabled]="createRoomForm.invalid || loading()"
+          >
+            {{ loading() ? 'Creating...' : 'Create Room' }}
+          </button>
+        </form>
+      }
+
+      <!-- Rooms List -->
+      <div class="rooms-list">
+        @if (loading()) {
+          <div class="loading">Loading rooms...</div>
+        } @else {
+          @for (room of rooms(); track room.id) {
+            <div class="room-card" [class.full]="room.isFull">
+              <div class="room-info">
+                <h3>{{ room.name }}</h3>
+                <p class="room-map">Map: {{ room.mapName || 'Default' }}</p>
+                <p class="room-players">
+                  Players: {{ room.currentPlayers }}/{{ room.maxPlayers }}
+                </p>
+                <span class="room-status" [class.waiting]="room.status === 'Waiting'">
+                  {{ room.status }}
+                </span>
+              </div>
+              <button
+                class="btn-join"
+                [disabled]="room.isFull || loading()"
+                (click)="onJoinRoom(room.id)"
+              >
+                {{ room.isFull ? 'Full' : 'Join' }}
+              </button>
+            </div>
+          } @empty {
+            <div class="empty-message">
+              No rooms available. Create one to start playing!
+            </div>
+          }
+        }
+      </div>
+
+      <button class="btn-refresh" (click)="loadRooms()">
+        Refresh Rooms
+      </button>
+    </section>
+  }
+
+  <!-- Players List Section (Inside Room) -->
+  @if (selectedRoom() && gameService.connectionStatus() === 'connected') {
     <section class="players-section">
-      <h3>Jugadores Conectados ({{ gameStore.playerCount() }})</h3>
+      <h3>Room: {{ selectedRoom()?.name }}</h3>
+      <p>Players: {{ selectedRoom()?.currentPlayers }}/{{ selectedRoom()?.maxPlayers }}</p>
+
+      <h4>Connected Players ({{ gameStore.playerCount() }})</h4>
       <ul class="players-list">
         @for (player of gameStore.activePlayers(); track player.id) {
           <li class="player-item">
@@ -37,12 +209,13 @@
             <span class="player-name">{{ player.name }}</span>
           </li>
         } @empty {
-          <li class="empty-message">No hay jugadores conectados</li>
+          <li class="empty-message">No players connected</li>
         }
       </ul>
+
       <div class="actions">
-        <button class="btn-primary" (click)="onStartGame()">Iniciar Juego</button>
-        <button class="btn-secondary" (click)="onDisconnect()">Desconectar</button>
+        <button class="btn-primary" (click)="onStartGame()">Start Game</button>
+        <button class="btn-secondary" (click)="onLeaveRoom()">Leave Room</button>
       </div>
     </section>
 
@@ -56,20 +229,20 @@
             <span class="message-text">{{ message.message }}</span>
           </div>
         } @empty {
-          <div class="empty-message">No hay mensajes aún</div>
+          <div class="empty-message">No messages yet</div>
         }
       </div>
       <form class="chat-form" (ngSubmit)="onSendMessage()">
         <input
           type="text"
           [formControl]="chatMessageControl"
-          placeholder="Escribe un mensaje..."
+          placeholder="Type a message..."
         />
         <button
           type="submit"
           [disabled]="chatMessageControl.invalid"
         >
-          Enviar
+          Send
         </button>
       </form>
     </section>
