@@ -67,6 +67,29 @@ export class GameCanvasComponent implements AfterViewInit {
       const players = this.gameStore.players();
       this.drawCanvas();
     });
+
+    // Sincronizar disparos de otros jugadores
+    effect(() => {
+      const bulletEvent = this.gameService.bulletFired();
+      if (bulletEvent && bulletEvent.playerId !== this.gameService.getCurrentPlayerId()) {
+        const newBullet: Bullet = {
+          x: bulletEvent.x,
+          y: bulletEvent.y,
+          direccion: bulletEvent.direction as any,
+          activa: true
+        };
+        this.bullets.update(bullets => [...bullets, newBullet]);
+      }
+    });
+
+    // Sincronizar destrucción de obstáculos
+    effect(() => {
+      const destroyEvent = this.gameService.obstacleDestroyed();
+      if (destroyEvent) {
+        this.mapStore.destruirBloque(destroyEvent.tileX, destroyEvent.tileY);
+        this.drawCanvas();
+      }
+    });
   }
 
   ngAfterViewInit(): void {
@@ -108,6 +131,9 @@ export class GameCanvasComponent implements AfterViewInit {
           activa: true
         };
         this.bullets.update(bullets => [...bullets, newBullet]);
+
+        // Sincronizar disparo con el servidor
+        this.gameService.sendShoot(pos.x, pos.y, dir);
       }
     }
   }
@@ -161,8 +187,9 @@ export class GameCanvasComponent implements AfterViewInit {
 
     if (moved) {
       const pos = this.tankStore.posicion();
+      const dir = this.tankStore.direccion();
       this.myPosition.set({ x: pos.x, y: pos.y });
-      this.gameService.sendMove(pos.x, pos.y);
+      this.gameService.sendMove(pos.x, pos.y, dir);
       this.drawCanvas();
     }
 
@@ -198,6 +225,7 @@ export class GameCanvasComponent implements AfterViewInit {
 
       if (tipoBloque === 2) {
         this.mapStore.destruirBloque(tileX, tileY);
+        this.gameService.sendDestroyObstacle(tileX, tileY); // Sincronizar con servidor
         return { ...bullet, activa: false };
       } else if (tipoBloque === 1) {
         return { ...bullet, activa: false };
@@ -232,23 +260,28 @@ export class GameCanvasComponent implements AfterViewInit {
     const tankDir = this.tankStore.direccion();
     const myId = this.gameService.getCurrentPlayerId();
 
+    // Dibujar mi tanque
     this.drawTank(ctx, tankPos.x, tankPos.y, tankDir, true);
 
+    // Dibujar otros jugadores
     players.forEach(player => {
       if (myId && player.id === myId) return;
 
       const x = player.x ?? tankPos.x;
       const y = player.y ?? tankPos.y;
+      const dir = player.direction || 'arriba';
 
-      ctx.fillStyle = '#f44336';
-      ctx.fillRect(x - 20, y - 20, 40, 40);
+      // Usar drawTank para dibujar con arma
+      this.drawTank(ctx, x, y, dir, false);
 
+      // Nombre del jugador
       ctx.fillStyle = '#000';
       ctx.font = '12px Arial';
       ctx.textAlign = 'center';
       ctx.fillText(player.name, x, y - 30);
     });
 
+    // Dibujar balas
     this.bullets().forEach(bullet => {
       if (bullet.activa) {
         ctx.fillStyle = '#FFEB3B'; // Yellow

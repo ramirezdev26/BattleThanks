@@ -27,10 +27,10 @@ export const GameStore = signalStore(
         players: store.players().filter(p => p.id !== playerId)
       });
     },
-    updatePlayerPosition(playerId: string, x: number, y: number): void {
+    updatePlayerPosition(playerId: string, x: number, y: number, direction?: string): void {
       patchState(store, {
         players: store.players().map(p =>
-          p.id === playerId ? { ...p, x, y } : p
+          p.id === playerId ? { ...p, x, y, direction: direction || p.direction } : p
         )
       });
     }

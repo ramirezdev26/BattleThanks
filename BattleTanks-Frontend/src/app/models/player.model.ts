@@ -3,6 +3,7 @@ export interface Player {
   name: string;
   x: number;
   y: number;
+  direction?: string;
   health: number;
   isActive: boolean;
 }

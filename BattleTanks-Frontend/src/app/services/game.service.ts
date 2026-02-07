@@ -1,6 +1,5 @@
 import { Injectable, signal, inject } from '@angular/core';
-import { webSocket, WebSocketSubject } from 'rxjs/webSocket';
-import { Subscription } from 'rxjs';
+import * as signalR from '@microsoft/signalr';
 import { GameStore } from '../stores/game.store';
 
 export interface Player {
@@ -8,12 +7,25 @@ export interface Player {
   playerName: string;
   x?: number;
   y?: number;
+  direction?: string;
 }
 
 export interface ChatMessage {
   playerId: string;
   playerName: string;
   message: string;
+}
+
+export interface BulletEvent {
+  playerId: string;
+  x: number;
+  y: number;
+  direction: string;
+}
+
+export interface ObstacleEvent {
+  tileX: number;
+  tileY: number;
 }
 
 @Injectable({
@@ -24,134 +36,175 @@ export class GameService {
 
   connectionStatus = signal<'connected' | 'disconnected'>('disconnected');
   messages = signal<ChatMessage[]>([]);
+  bulletFired = signal<BulletEvent | null>(null);
+  obstacleDestroyed = signal<ObstacleEvent | null>(null);
 
-  private ws$?: WebSocketSubject<any>;
-  private subscription?: Subscription;
+  private connection?: signalR.HubConnection;
   private currentPlayerId?: string;
 
   connect(playerName: string): void {
-    if (this.ws$) {
-      console.log('WebSocket ya está conectado');
+    if (this.connection) {
+      console.log('SignalR ya está conectado');
       return;
     }
 
-    console.log('Conectando a WebSocket:', 'ws://localhost:5194/ws/game');
+    console.log('Conectando a SignalR Hub:', 'http://localhost:5194/hubs/game');
     console.log('Nombre del jugador:', playerName);
 
-    this.ws$ = webSocket({
-      url: 'ws://localhost:5194/ws/game',
-      openObserver: {
-        next: () => {
-          console.log('✅ WebSocket conectado exitosamente');
-          this.connectionStatus.set('connected');
+    // Crear conexión SignalR
+    this.connection = new signalR.HubConnectionBuilder()
+      .withUrl('http://localhost:5194/hubs/game')
+      .withAutomaticReconnect()
+      .configureLogging(signalR.LogLevel.Information)
+      .build();
 
-          const joinMessage = {
-            type: 'join',
-            playerName: playerName
-          };
-          console.log('📤 Enviando mensaje join:', joinMessage);
-          this.ws$?.next(joinMessage);
-        }
-      },
-      closeObserver: {
-        next: () => {
-          console.log('❌ WebSocket desconectado');
-          this.connectionStatus.set('disconnected');
-
-          const players = this.gameStore.players();
-          players.forEach(p => this.gameStore.removePlayer(p.id));
-
-          this.ws$ = undefined;
-          this.subscription = undefined;
-        }
-      }
+    // Registrar manejadores de eventos del servidor
+    this.connection.on('PlayerJoined', (data: any) => {
+      console.log('📥 PlayerJoined:', data);
+      this.handlePlayerJoined(data);
     });
 
-    this.subscription = this.ws$.subscribe({
-      next: (msg) => {
-        console.log('📥 Mensaje recibido:', msg);
-        this.handleMessage(msg);
-      },
-      error: (err) => {
-        console.error('❌ WebSocket error:', err);
+    this.connection.on('PlayerMoved', (data: any) => {
+      console.log('📥 PlayerMoved:', data);
+      this.handlePlayerMoved(data);
+    });
+
+    this.connection.on('ChatMessage', (data: any) => {
+      console.log('📥 ChatMessage:', data);
+      this.handleChatMessage(data);
+    });
+
+    this.connection.on('BulletFired', (data: any) => {
+      console.log('📥 BulletFired:', data);
+      this.handleBulletFired(data);
+    });
+
+    this.connection.on('ObstacleDestroyed', (data: any) => {
+      console.log('📥 ObstacleDestroyed:', data);
+      this.handleObstacleDestroyed(data);
+    });
+
+    this.connection.on('PlayerLeft', (data: any) => {
+      console.log('📥 PlayerLeft:', data);
+      this.handlePlayerLeft(data);
+    });
+
+    // Iniciar conexión
+    this.connection.start()
+      .then(() => {
+        console.log('✅ SignalR conectado exitosamente');
+        console.log('ConnectionId:', this.connection?.connectionId);
+        this.connectionStatus.set('connected');
+
+        // Invocar método JoinGame
+        return this.connection?.invoke('JoinGame', playerName);
+      })
+      .then(() => {
+        console.log('📤 JoinGame invocado con nombre:', playerName);
+      })
+      .catch((err) => {
+        console.error('❌ Error al conectar SignalR:', err);
         this.connectionStatus.set('disconnected');
-        this.ws$ = undefined;
-        this.subscription = undefined;
-      },
-      complete: () => {
-        console.log('🔚 WebSocket completado');
-      }
-    });
+      });
   }
 
-  private handleMessage(msg: any): void {
-    console.log('Mensaje recibido del servidor:', msg);
+  private handlePlayerJoined(data: any): void {
+    this.currentPlayerId = data.playerId;
 
-    switch (msg.type) {
-      case 'player-joined':
-        this.currentPlayerId = msg.playerId;
+    // Limpiar jugadores existentes
+    const currentPlayers = this.gameStore.players();
+    currentPlayers.forEach(p => this.gameStore.removePlayer(p.id));
 
-        const currentPlayers = this.gameStore.players();
-        currentPlayers.forEach(p => this.gameStore.removePlayer(p.id));
-
-        if (msg.players && Array.isArray(msg.players)) {
-          msg.players.forEach((player: any) => {
-            this.gameStore.addPlayer({
-              id: player.playerId,
-              name: player.playerName,
-              x: player.x || 400,
-              y: player.y || 300,
-              health: 100,
-              isActive: true
-            });
-          });
-        }
-        break;
-
-      case 'player-moved':
-        this.gameStore.updatePlayerPosition(msg.playerId, msg.x, msg.y);
-        break;
-
-      case 'chat-message':
-        this.messages.update(msgs => [
-          ...msgs,
-          {
-            playerId: msg.playerId,
-            playerName: msg.playerName,
-            message: msg.message
-          }
-        ]);
-        break;
-
-      case 'player-left':
-        this.gameStore.removePlayer(msg.playerId);
-        break;
+    // Añadir todos los jugadores
+    if (data.players && Array.isArray(data.players)) {
+      data.players.forEach((player: any) => {
+        this.gameStore.addPlayer({
+          id: player.playerId,
+          name: player.playerName,
+          x: player.x || 400,
+          y: player.y || 300,
+          direction: player.direction || 'arriba',
+          health: 100,
+          isActive: true
+        });
+      });
     }
   }
 
-  sendMove(x: number, y: number): void {
-    if (this.ws$) {
-      this.ws$.next({ type: 'move', x, y });
+  private handlePlayerMoved(data: any): void {
+    this.gameStore.updatePlayerPosition(data.playerId, data.x, data.y, data.direction);
+  }
+
+  private handleChatMessage(data: any): void {
+    this.messages.update(msgs => [
+      ...msgs,
+      {
+        playerId: data.playerId,
+        playerName: data.playerName,
+        message: data.message
+      }
+    ]);
+  }
+
+  private handleBulletFired(data: any): void {
+    this.bulletFired.set({
+      playerId: data.playerId,
+      x: data.x,
+      y: data.y,
+      direction: data.direction
+    });
+  }
+
+  private handleObstacleDestroyed(data: any): void {
+    this.obstacleDestroyed.set({
+      tileX: data.tileX,
+      tileY: data.tileY
+    });
+  }
+
+  private handlePlayerLeft(data: any): void {
+    this.gameStore.removePlayer(data.playerId);
+  }
+
+  sendMove(x: number, y: number, direction: string): void {
+    if (this.connection && this.connection.state === signalR.HubConnectionState.Connected) {
+      this.connection.invoke('SendMove', x, y, direction)
+        .catch(err => console.error('Error al enviar movimiento:', err));
     }
   }
 
   sendChatMessage(message: string): void {
-    if (this.ws$) {
-      this.ws$.next({ type: 'chat', message });
+    if (this.connection && this.connection.state === signalR.HubConnectionState.Connected) {
+      this.connection.invoke('SendChatMessage', message)
+        .catch(err => console.error('Error al enviar chat:', err));
+    }
+  }
+
+  sendShoot(x: number, y: number, direction: string): void {
+    if (this.connection && this.connection.state === signalR.HubConnectionState.Connected) {
+      this.connection.invoke('SendShoot', x, y, direction)
+        .catch(err => console.error('Error al enviar disparo:', err));
+    }
+  }
+
+  sendDestroyObstacle(tileX: number, tileY: number): void {
+    if (this.connection && this.connection.state === signalR.HubConnectionState.Connected) {
+      this.connection.invoke('DestroyObstacle', tileX, tileY)
+        .catch(err => console.error('Error al enviar destrucción:', err));
     }
   }
 
   disconnect(): void {
-    console.log('🔌 Desconectando WebSocket...');
-    if (this.subscription) {
-      this.subscription.unsubscribe();
-      this.subscription = undefined;
+    console.log('🔌 Desconectando SignalR...');
+    if (this.connection) {
+      this.connection.stop()
+        .then(() => {
+          console.log('SignalR desconectado');
+          this.connectionStatus.set('disconnected');
+          this.connection = undefined;
+        })
+        .catch(err => console.error('Error al desconectar:', err));
     }
-    if (this.ws$) {
-      this.ws$.complete();
-      this.ws$ = undefined;
-    }
-    this.connectionStatus.set('disconnected');
   }
 
 
