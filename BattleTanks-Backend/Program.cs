@@ -2,6 +2,7 @@ using System.Text;
 using BattleTanks_Backend;
 using BattleTanks_Backend.Data;
 using BattleTanks_Backend.Services;
+using BattleTanks_Backend.Hubs;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -86,6 +87,9 @@ builder.Services.AddCors(options =>
     });
 });
 
+// Registrar SignalR
+builder.Services.AddSignalR();
+
 builder.Services.AddSingleton<WebSocketHandler>();
 
 var app = builder.Build();
@@ -107,6 +111,10 @@ app.UseAuthorization();
 
 app.MapControllers();
 
+// Mapear SignalR Hub
+app.MapHub<GameHub>("/hubs/game");
+
+// Mantener WebSocket endpoint por compatibilidad
 app.Map("/ws/game", async (HttpContext context, WebSocketHandler handler) =>
 {
     if (context.WebSockets.IsWebSocketRequest)
