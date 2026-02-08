@@ -39,8 +39,14 @@ export class GameService {
   bulletFired = signal<BulletEvent | null>(null);
   obstacleDestroyed = signal<ObstacleEvent | null>(null);
 
+  // Benchmarking
+  latency = signal<number>(0);
+  messagesSent = signal<number>(0);
+  messagesReceived = signal<number>(0);
+
   private connection?: signalR.HubConnection;
   private currentPlayerId?: string;
+  private lastPingTime = 0;
 
   connect(playerName: string): void {
     if (this.connection) {
@@ -89,6 +95,12 @@ export class GameService {
       this.handlePlayerLeft(data);
     });
 
+    this.connection.on('Pong', () => {
+      const latencyMs = Date.now() - this.lastPingTime;
+      this.latency.set(latencyMs);
+      console.log(`🏓 Pong received - Latency: ${latencyMs}ms`);
+    });
+
     // Iniciar conexión
     this.connection.start()
       .then(() => {
@@ -109,33 +121,52 @@ export class GameService {
   }
 
   private handlePlayerJoined(data: any): void {
-    this.currentPlayerId = data.playerId;
+    // Solo actualizar currentPlayerId si este cliente es el que se está uniendo
+    if (!this.currentPlayerId) {
+      this.currentPlayerId = data.playerId;
+    }
+    this.messagesReceived.update(count => count + 1);
 
-    // Limpiar jugadores existentes
-    const currentPlayers = this.gameStore.players();
-    currentPlayers.forEach(p => this.gameStore.removePlayer(p.id));
-
-    // Añadir todos los jugadores
+    // NO limpiar jugadores existentes
+    // Solo añadir o actualizar los jugadores que vienen del servidor
     if (data.players && Array.isArray(data.players)) {
       data.players.forEach((player: any) => {
-        this.gameStore.addPlayer({
-          id: player.playerId,
-          name: player.playerName,
-          x: player.x || 400,
-          y: player.y || 300,
-          direction: player.direction || 'arriba',
-          health: 100,
-          isActive: true
-        });
+        // Verificar si el jugador ya existe
+        const existingPlayer = this.gameStore.players().find(p => p.id === player.playerId);
+
+        if (existingPlayer) {
+          // Actualizar jugador existente (solo si no soy yo para no sobrescribir mi posición local)
+          if (player.playerId !== this.currentPlayerId) {
+            this.gameStore.updatePlayerPosition(
+              player.playerId,
+              player.x || existingPlayer.x,
+              player.y || existingPlayer.y,
+              player.direction || existingPlayer.direction
+            );
+          }
+        } else {
+          // Añadir nuevo jugador
+          this.gameStore.addPlayer({
+            id: player.playerId,
+            name: player.playerName,
+            x: player.x || 400,
+            y: player.y || 300,
+            direction: player.direction || 'arriba',
+            health: 100,
+            isActive: true
+          });
+        }
       });
     }
   }
 
   private handlePlayerMoved(data: any): void {
+    this.messagesReceived.update(count => count + 1);
     this.gameStore.updatePlayerPosition(data.playerId, data.x, data.y, data.direction);
   }
 
   private handleChatMessage(data: any): void {
+    this.messagesReceived.update(count => count + 1);
     this.messages.update(msgs => [
       ...msgs,
       {
@@ -147,6 +178,7 @@ export class GameService {
   }
 
   private handleBulletFired(data: any): void {
+    this.messagesReceived.update(count => count + 1);
     this.bulletFired.set({
       playerId: data.playerId,
       x: data.x,
@@ -156,6 +188,7 @@ export class GameService {
   }
 
   private handleObstacleDestroyed(data: any): void {
+    this.messagesReceived.update(count => count + 1);
     this.obstacleDestroyed.set({
       tileX: data.tileX,
       tileY: data.tileY
@@ -163,6 +196,7 @@ export class GameService {
   }
 
   private handlePlayerLeft(data: any): void {
+    this.messagesReceived.update(count => count + 1);
     this.gameStore.removePlayer(data.playerId);
   }
 
@@ -177,6 +211,7 @@ export class GameService {
     if (this.connection && this.connection.state === signalR.HubConnectionState.Connected) {
       this.connection.invoke('SendChatMessage', message)
         .catch(err => console.error('Error al enviar chat:', err));
+      this.messagesSent.update(count => count + 1);
     }
   }
 
@@ -184,6 +219,7 @@ export class GameService {
     if (this.connection && this.connection.state === signalR.HubConnectionState.Connected) {
       this.connection.invoke('SendShoot', x, y, direction)
         .catch(err => console.error('Error al enviar disparo:', err));
+      this.messagesSent.update(count => count + 1);
     }
   }
 
@@ -191,7 +227,22 @@ export class GameService {
     if (this.connection && this.connection.state === signalR.HubConnectionState.Connected) {
       this.connection.invoke('DestroyObstacle', tileX, tileY)
         .catch(err => console.error('Error al enviar destrucción:', err));
+      this.messagesSent.update(count => count + 1);
     }
+  }
+
+  measureLatency(): void {
+    if (this.connection && this.connection.state === signalR.HubConnectionState.Connected) {
+      this.lastPingTime = Date.now();
+      this.connection.invoke('Ping')
+        .catch(err => console.error('Error al medir latencia:', err));
+    }
+  }
+
+  resetStats(): void {
+    this.messagesSent.set(0);
+    this.messagesReceived.set(0);
+    this.latency.set(0);
   }
 
   disconnect(): void {

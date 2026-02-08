@@ -58,15 +58,14 @@ public class GameHub : Hub
     {
         var connectionId = Context.ConnectionId;
 
-        // Actualizar posición del jugador
+        // Actualizar posición del jugador en el servidor
         if (_connections.TryGetValue(connectionId, out var connection))
         {
             connection.X = x;
             connection.Y = y;
             connection.Direction = direction;
+            _logger.LogInformation($"Jugador {connection.PlayerName} ({connectionId}) se movió a ({x}, {y}) dirección: {direction}");
         }
-
-        _logger.LogInformation($"Jugador {connectionId} se movió a ({x}, {y}) dirección: {direction}");
 
         // Broadcast a todos los clientes
         await Clients.All.SendAsync("PlayerMoved", new
@@ -131,6 +130,14 @@ public class GameHub : Hub
             tileX = tileX,
             tileY = tileY
         });
+    }
+
+    /// <summary>
+    /// Método para medir latencia (Ping/Pong)
+    /// </summary>
+    public async Task Ping()
+    {
+        await Clients.Caller.SendAsync("Pong");
     }
 
     /// <summary>
