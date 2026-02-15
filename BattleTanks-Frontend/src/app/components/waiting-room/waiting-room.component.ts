@@ -1,8 +1,9 @@
-import { Component, inject, signal, OnInit } from '@angular/core';
+import { Component, inject, signal, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormControl, FormGroup, Validators, FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { GameService } from '../../services/game.service';
+import { MqttService } from '../../services/mqtt.service';
 import { GameStore } from '../../stores/game.store';
 import { AuthService } from '../../services/auth.service';
 import { RoomService } from '../../services/room.service';
@@ -15,14 +16,18 @@ import { Room } from '../../models/room.model';
   templateUrl: './waiting-room.component.html',
   styleUrl: './waiting-room.component.scss'
 })
-export class WaitingRoomComponent implements OnInit {
+export class WaitingRoomComponent implements OnInit, OnDestroy {
   gameService = inject(GameService);
+  mqttService = inject(MqttService); // ✅ Agregar MQTT Service
   authService = inject(AuthService);
   roomService = inject(RoomService);
   router = inject(Router);
 
   // GameStore se inyecta de manera especial
   readonly gameStore = inject(GameStore);
+
+  // ✅ Signal para mensajes de chat (vía MQTT)
+  messages = signal<any[]>([]);
 
   // Estado
   authMode: 'login' | 'register' = 'login';
@@ -58,6 +63,32 @@ export class WaitingRoomComponent implements OnInit {
     if (this.authService.isAuthenticated()) {
       this.loadRooms();
     }
+
+    // ✅ Conectar a MQTT broker
+    this.mqttService.connect('room1');
+    console.log('🔌 Conectando a MQTT desde waiting-room...');
+
+    // ✅ Suscribirse a mensajes de chat vía MQTT
+    this.mqttService.chatMessageReceived$.subscribe(chat => {
+      console.log('💬 Chat recibido en waiting-room:', chat);
+      console.log('📝 Estructura del chat:', {
+        PlayerName: chat.PlayerName,
+        playerName: chat.playerName,
+        Message: chat.Message,
+        message: chat.message,
+        fullObject: JSON.stringify(chat)
+      });
+
+      // ✅ Mapear propiedades desde PascalCase (C#) a lo que espera el template
+      const newMessage = {
+        playerName: chat.PlayerName || chat.playerName || 'Unknown',
+        message: chat.Message || chat.message || 'Empty message'
+      };
+
+      console.log('📨 Mensaje a agregar:', newMessage);
+      this.messages.update(msgs => [...msgs, newMessage]);
+      console.log('📋 Mensajes actuales:', this.messages());
+    });
   }
 
   /**
@@ -225,5 +256,13 @@ export class WaitingRoomComponent implements OnInit {
    */
   onStartGame(): void {
     this.router.navigate(['/game']);
+  }
+
+  /**
+   * Cleanup al destruir componente
+   */
+  ngOnDestroy(): void {
+    // No desconectar MQTT aquí porque el juego lo necesita
+    console.log('🔌 Componente waiting-room destruido (MQTT permanece conectado)');
   }
 }

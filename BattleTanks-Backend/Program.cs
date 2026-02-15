@@ -18,6 +18,9 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IRoomService, RoomService>();
 
+// Registrar servicio MQTT
+builder.Services.AddSingleton<IMqttService, MqttService>();
+
 // Configurar JWT Authentication
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
@@ -93,6 +96,10 @@ builder.Services.AddSignalR();
 builder.Services.AddSingleton<WebSocketHandler>();
 
 var app = builder.Build();
+
+// Conectar al broker MQTT
+var mqttService = app.Services.GetRequiredService<IMqttService>();
+await mqttService.ConnectAsync();
 
 if (app.Environment.IsDevelopment())
 {

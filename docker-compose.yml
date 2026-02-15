@@ -1,0 +1,14 @@
+version: '3.8'
+
+services:
+  emqx:
+    image: emqx:5.1.0
+    container_name: battletanks-mqtt
+    ports:
+      - "1883:1883"   # MQTT
+      - "8083:8083"   # WebSocket
+      - "18083:18083" # Dashboard
+    environment:
+      - EMQX_NAME=emqx
+      - EMQX_HOST=127.0.0.1
+

@@ -1,5 +1,6 @@
-import { Component, ViewChild, ElementRef, AfterViewInit, signal, effect, HostListener, inject } from '@angular/core';
+import { Component, ViewChild, ElementRef, AfterViewInit, signal, effect, HostListener, inject, OnDestroy } from '@angular/core';
 import { GameService } from '../../services/game.service';
+import { MqttService } from '../../services/mqtt.service';
 import { GameStore } from '../../stores/game.store';
 import { PlayerStore } from '../../stores/player.store';
 import { MapStore } from '../../stores/map.store';
@@ -91,11 +92,12 @@ import level1Data from '../../../assets/maps/level1.json';
     }
   `]
 })
-export class GameCanvasComponent implements AfterViewInit {
+export class GameCanvasComponent implements AfterViewInit, OnDestroy {
   @ViewChild('gameCanvas', { static: false }) canvasRef!: ElementRef<HTMLCanvasElement>;
 
   private ctx?: CanvasRenderingContext2D;
   gameService = inject(GameService); // Público para acceso desde template
+  private mqttService = inject(MqttService); // ✅ MQTT Service
   private gameStore = inject(GameStore);
   private playerStore = inject(PlayerStore);
   private mapStore = inject(MapStore);
@@ -120,6 +122,16 @@ export class GameCanvasComponent implements AfterViewInit {
   };
 
   constructor() {
+    // ✅ Conectar MQTT para chat
+    this.mqttService.connect('room1');
+
+    // ✅ Suscribirse a mensajes de chat vía MQTT
+    this.mqttService.chatMessageReceived$.subscribe(chat => {
+      console.log('💬 Chat vía MQTT:', chat);
+      // Aquí puedes agregar lógica para mostrar el mensaje en la UI
+      // Por ejemplo, agregarlo a un array de mensajes de chat
+    });
+
     effect(() => {
       this.gameStore.players(); // Observar cambios en players
       this.drawCanvas();
@@ -383,5 +395,10 @@ export class GameCanvasComponent implements AfterViewInit {
 
   resetStats(): void {
     this.gameService.resetStats();
+  }
+
+  ngOnDestroy(): void {
+    // ✅ Desconectar MQTT al destruir componente
+    this.mqttService.disconnect();
   }
 }

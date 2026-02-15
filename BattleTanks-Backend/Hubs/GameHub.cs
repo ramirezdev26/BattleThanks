@@ -1,5 +1,8 @@
 using Microsoft.AspNetCore.SignalR;
 using System.Collections.Concurrent;
+using BattleTanks_Backend.Services;
+using BattleTanks_Backend.Models.GameEvents;
+using System.Text.Json;
 
 namespace BattleTanks_Backend.Hubs;
 
@@ -7,10 +10,12 @@ public class GameHub : Hub
 {
     private static readonly ConcurrentDictionary<string, PlayerConnection> _connections = new();
     private readonly ILogger<GameHub> _logger;
+    private readonly IMqttService _mqttService;
 
-    public GameHub(ILogger<GameHub> logger)
+    public GameHub(ILogger<GameHub> logger, IMqttService mqttService)
     {
         _logger = logger;
+        _mqttService = mqttService;
     }
 
     /// <summary>
@@ -78,7 +83,7 @@ public class GameHub : Hub
     }
 
     /// <summary>
-    /// Método para enviar mensaje de chat
+    /// Método para enviar mensaje de chat (SOLO MQTT)
     /// </summary>
     public async Task SendChatMessage(string message)
     {
@@ -87,15 +92,21 @@ public class GameHub : Hub
             ? connection.PlayerName
             : "Unknown";
 
-        _logger.LogInformation($"Chat de {playerName}: {message}");
+        _logger.LogInformation($"💬 Chat de {playerName}: {message}");
 
-        // Broadcast mensaje de chat a todos
-        await Clients.All.SendAsync("ChatMessage", new
+        // Publicar SOLO vía MQTT
+        var chatEvent = new ChatEvent
         {
-            playerId = connectionId,
-            playerName = playerName,
-            message = message
-        });
+            PlayerId = connectionId,
+            PlayerName = playerName,
+            Message = message
+        };
+        await _mqttService.PublishAsync(
+            "battletanks/room1/chat",
+            JsonSerializer.Serialize(chatEvent)
+        );
+
+        _logger.LogInformation("📤 Chat enviado SOLO por MQTT (sin SignalR)");
     }
 
     /// <summary>

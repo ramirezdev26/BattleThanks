@@ -35,7 +35,7 @@ export class GameService {
   private gameStore = inject(GameStore);
 
   connectionStatus = signal<'connected' | 'disconnected'>('disconnected');
-  messages = signal<ChatMessage[]>([]);
+  // messages = signal<ChatMessage[]>([]); // ❌ Eliminado - Chat ahora es SOLO MQTT
   bulletFired = signal<BulletEvent | null>(null);
   obstacleDestroyed = signal<ObstacleEvent | null>(null);
 
@@ -75,10 +75,7 @@ export class GameService {
       this.handlePlayerMoved(data);
     });
 
-    this.connection.on('ChatMessage', (data: any) => {
-      console.log('📥 ChatMessage:', data);
-      this.handleChatMessage(data);
-    });
+    // ❌ ChatMessage eliminado - ahora se maneja SOLO por MQTT
 
     this.connection.on('BulletFired', (data: any) => {
       console.log('📥 BulletFired:', data);
@@ -165,17 +162,7 @@ export class GameService {
     this.gameStore.updatePlayerPosition(data.playerId, data.x, data.y, data.direction);
   }
 
-  private handleChatMessage(data: any): void {
-    this.messagesReceived.update(count => count + 1);
-    this.messages.update(msgs => [
-      ...msgs,
-      {
-        playerId: data.playerId,
-        playerName: data.playerName,
-        message: data.message
-      }
-    ]);
-  }
+  // ❌ handleChatMessage eliminado - Chat ahora es SOLO MQTT
 
   private handleBulletFired(data: any): void {
     this.messagesReceived.update(count => count + 1);

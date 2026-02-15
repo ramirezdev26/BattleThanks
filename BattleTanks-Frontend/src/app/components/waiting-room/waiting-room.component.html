@@ -223,7 +223,7 @@
     <section class="chat-section">
       <h3>Chat</h3>
       <div class="messages-container">
-        @for (message of gameService.messages(); track $index) {
+        @for (message of messages(); track $index) {
           <div class="message">
             <span class="message-author">{{ message.playerName }}:</span>
             <span class="message-text">{{ message.message }}</span>

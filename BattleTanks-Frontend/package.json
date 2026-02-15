@@ -28,6 +28,7 @@
     "@angular/router": "^20.1.0",
     "@microsoft/signalr": "^10.0.0",
     "@ngrx/signals": "^21.0.1",
+    "paho-mqtt": "^1.1.0",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0"
   },
