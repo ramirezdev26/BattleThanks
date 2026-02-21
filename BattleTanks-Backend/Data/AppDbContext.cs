@@ -45,6 +45,9 @@ public class AppDbContext : DbContext
             
             entity.Property(p => p.CreatedAt)
                 .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+            // Índice para optimizar consultas de ranking por puntuación
+            entity.HasIndex(p => p.TotalScore);
         });
 
         // Configuración de la entidad GameSession
@@ -65,6 +68,9 @@ public class AppDbContext : DbContext
             entity.Property(g => g.CreatedAt)
                 .HasDefaultValueSql("CURRENT_TIMESTAMP");
             
+            // Índice para optimizar consultas por estado (Waiting, InProgress)
+            entity.HasIndex(g => g.Status);
+
             // Relación muchos a muchos con Player
             entity.HasMany(g => g.Players)
                 .WithMany(p => p.GameSessions)

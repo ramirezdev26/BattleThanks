@@ -17,6 +17,7 @@ public class RoomService : IRoomService
     public async Task<IEnumerable<RoomResponseDto>> GetAllRoomsAsync()
     {
         var rooms = await _context.GameSessions
+            .AsNoTracking()  // Optimización: Sin tracking para consultas de solo lectura
             .Include(g => g.Players)
             .Where(g => g.Status == GameSessionStatus.Waiting || g.Status == GameSessionStatus.InProgress)
             .ToListAsync();

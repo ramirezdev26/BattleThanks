@@ -59,6 +59,8 @@ namespace BattleTanks_Backend.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("Status");
+
                     b.ToTable("GameSessions");
                 });
 
@@ -102,6 +104,8 @@ namespace BattleTanks_Backend.Migrations
 
                     b.HasIndex("Email")
                         .IsUnique();
+
+                    b.HasIndex("TotalScore");
 
                     b.HasIndex("Username")
                         .IsUnique();

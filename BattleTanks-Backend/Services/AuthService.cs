@@ -56,6 +56,7 @@ public class AuthService : IAuthService
     {
         // Buscar usuario por username
         var player = await _context.Players
+            .AsNoTracking()  // Optimización: Sin tracking para consultas de solo lectura
             .FirstOrDefaultAsync(p => p.Username == dto.Username);
 
         if (player == null)
