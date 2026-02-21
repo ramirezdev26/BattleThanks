@@ -95,4 +95,14 @@ public class RoomsController : ControllerBase
 
         return Ok(room);
     }
+
+    /// <summary>
+    /// Obtener el ranking de los top 10 jugadores (con caché Redis)
+    /// </summary>
+    [HttpGet("ranking/top")]
+    public async Task<IActionResult> GetTopPlayers()
+    {
+        var topPlayers = await _roomService.GetTopPlayersAsync();
+        return Ok(topPlayers);
+    }
 }

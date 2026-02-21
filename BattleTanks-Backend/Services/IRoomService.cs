@@ -9,5 +9,6 @@ public interface IRoomService
     Task<RoomResponseDto?> GetRoomByIdAsync(int id);
     Task<RoomResponseDto?> CreateRoomAsync(CreateRoomDto dto, int creatorId);
     Task<RoomResponseDto?> JoinRoomAsync(int roomId, int playerId);
+    Task<List<PlayerRankingDto>> GetTopPlayersAsync();
 }
 

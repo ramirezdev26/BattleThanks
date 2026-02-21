@@ -1,17 +1,21 @@
+using System.Text.Json;
 using BattleTanks_Backend.Data;
 using BattleTanks_Backend.DTOs.Rooms;
 using BattleTanks_Backend.Models;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Distributed;
 
 namespace BattleTanks_Backend.Services;
 
 public class RoomService : IRoomService
 {
     private readonly AppDbContext _context;
+    private readonly IDistributedCache _cache;
 
-    public RoomService(AppDbContext context)
+    public RoomService(AppDbContext context, IDistributedCache cache)
     {
         _context = context;
+        _cache = cache;
     }
 
     public async Task<IEnumerable<RoomResponseDto>> GetAllRoomsAsync()
@@ -157,5 +161,51 @@ public class RoomService : IRoomService
             Status = room.Status.ToString(),
             CreatedAt = room.CreatedAt
         };
+    }
+
+    /// <summary>
+    /// Obtiene el top 10 de jugadores por puntuación usando caché Redis
+    /// </summary>
+    public async Task<List<PlayerRankingDto>> GetTopPlayersAsync()
+    {
+        var cacheKey = "ranking:top10";
+
+        // Intentar obtener del caché
+        var cachedData = await _cache.GetStringAsync(cacheKey);
+
+        if (cachedData != null)
+        {
+            return JsonSerializer.Deserialize<List<PlayerRankingDto>>(cachedData)
+                   ?? new List<PlayerRankingDto>();
+        }
+
+        // Si no está en caché, consultar base de datos
+        var topPlayers = await _context.Players
+            .AsNoTracking()
+            .OrderByDescending(p => p.TotalScore)
+            .Take(10)
+            .Select(p => new PlayerRankingDto
+            {
+                Id = p.Id,
+                Username = p.Username,
+                TotalScore = p.TotalScore,
+                GamesPlayed = p.GamesPlayed,
+                Wins = p.Wins
+            })
+            .ToListAsync();
+
+        // Guardar en Redis con expiración de 5 minutos
+        var cacheOptions = new DistributedCacheEntryOptions
+        {
+            AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(5)
+        };
+
+        await _cache.SetStringAsync(
+            cacheKey,
+            JsonSerializer.Serialize(topPlayers),
+            cacheOptions
+        );
+
+        return topPlayers;
     }
 }

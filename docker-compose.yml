@@ -12,3 +12,10 @@ services:
       - EMQX_NAME=emqx
       - EMQX_HOST=127.0.0.1
 
+  redis:
+    image: redis:7.2-alpine
+    container_name: battletanks-redis
+    ports:
+      - "6379:6379"   # Redis
+    command: redis-server --appendonly yes
+
