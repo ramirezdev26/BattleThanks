@@ -19,3 +19,20 @@ services:
       - "6379:6379"   # Redis
     command: redis-server --appendonly yes
 
+  influxdb:
+    image: influxdb:2.7
+    container_name: battletanks-influxdb
+    ports:
+      - "8086:8086"   # InfluxDB API
+    environment:
+      - DOCKER_INFLUXDB_INIT_MODE=setup
+      - DOCKER_INFLUXDB_INIT_USERNAME=admin
+      - DOCKER_INFLUXDB_INIT_PASSWORD=password123
+      - DOCKER_INFLUXDB_INIT_ORG=battletanks
+      - DOCKER_INFLUXDB_INIT_BUCKET=k6
+      - DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=my-super-secret-auth-token
+    volumes:
+      - influxdb-data:/var/lib/influxdb2
+
+volumes:
+  influxdb-data:
