@@ -1,0 +1,38 @@
+version: '3.8'
+
+services:
+  emqx:
+    image: emqx:5.1.0
+    container_name: battletanks-mqtt
+    ports:
+      - "1883:1883"   # MQTT
+      - "8083:8083"   # WebSocket
+      - "18083:18083" # Dashboard
+    environment:
+      - EMQX_NAME=emqx
+      - EMQX_HOST=127.0.0.1
+
+  redis:
+    image: redis:7.2-alpine
+    container_name: battletanks-redis
+    ports:
+      - "6379:6379"   # Redis
+    command: redis-server --appendonly yes
+
+  influxdb:
+    image: influxdb:2.7
+    container_name: battletanks-influxdb
+    ports:
+      - "8086:8086"   # InfluxDB API
+    environment:
+      - DOCKER_INFLUXDB_INIT_MODE=setup
+      - DOCKER_INFLUXDB_INIT_USERNAME=admin
+      - DOCKER_INFLUXDB_INIT_PASSWORD=password123
+      - DOCKER_INFLUXDB_INIT_ORG=battletanks
+      - DOCKER_INFLUXDB_INIT_BUCKET=k6
+      - DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=my-super-secret-auth-token
+    volumes:
+      - influxdb-data:/var/lib/influxdb2
+
+volumes:
+  influxdb-data:
